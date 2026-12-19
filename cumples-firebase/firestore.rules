@@ -1,0 +1,126 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function firmado() { return request.auth != null; }
+    function esMiembro(lid) {
+      return firmado() && exists(/databases/$(database)/documents/listas/$(lid)/miembros/$(request.auth.uid));
+    }
+    // Estado de la lista DESPUÉS de aplicar la escritura/lote actual (sirve también al crear lista + miembro a la vez)
+    function lista(id) { return getAfter(/databases/$(database)/documents/listas/$(id)).data; }
+    function texto(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function textoOpc(v, max) { return v is string && v.size() <= max; }
+
+    // Índice privado de "mis listas": solo lo ve y lo escribe su dueño
+    match /usuarios/{uid}/misListas/{lid} {
+      allow read, delete: if firmado() && request.auth.uid == uid;
+      allow create, update: if firmado() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nombre', 'codigo', 'creado'])
+        && texto(request.resource.data.nombre, 60)
+        && request.resource.data.codigo is string;
+    }
+
+    // Código de invitación -> id de lista. Solo se puede consultar uno concreto (nunca listarlos).
+    match /codigos/{codigo} {
+      allow get: if firmado();
+      allow list: if false;
+      allow create: if firmado()
+        && codigo.matches('[A-Z2-9]{8}')
+        && request.resource.data.keys().hasOnly(['listaId'])
+        && request.resource.data.listaId is string
+        && lista(request.resource.data.listaId).codigo == codigo
+        && lista(request.resource.data.listaId).creador == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /listas/{lid} {
+      allow get: if esMiembro(lid);
+      allow list: if false;
+      allow create: if firmado()
+        && request.resource.data.keys().hasOnly(['nombre', 'codigo', 'creador', 'creado'])
+        && request.resource.data.keys().hasAll(['nombre', 'codigo', 'creador'])
+        && texto(request.resource.data.nombre, 60)
+        && request.resource.data.creador == request.auth.uid
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.matches('[A-Z2-9]{8}');
+      allow update: if esMiembro(lid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre'])
+        && texto(request.resource.data.nombre, 60);
+      allow delete: if false;
+
+      // Unirse = crear tu propio documento de miembro demostrando que conoces el código de la lista
+      match /miembros/{uid} {
+        allow get: if firmado() && request.auth.uid == uid;
+        allow list: if esMiembro(lid);
+        allow create: if firmado() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['nombre', 'codigo', 'desde'])
+          && request.resource.data.keys().hasAll(['nombre', 'codigo'])
+          && texto(request.resource.data.nombre, 60)
+          && request.resource.data.codigo == lista(lid).codigo;
+        allow update: if false;
+        allow delete: if firmado() && request.auth.uid == uid;
+      }
+
+      // ---- Listas de regalos ("personas"): cada una tiene un DUEÑO (el usuario que la creó) ----
+      function personaOk(d) {
+        return d.keys().hasOnly(['nombre', 'apellido1', 'apellido2', 'creado', 'creador', 'creadorNombre'])
+          && d.keys().hasAll(['nombre', 'creador', 'creadorNombre'])
+          && texto(d.nombre, 80)
+          && textoOpc(d.get('apellido1', ''), 80)
+          && textoOpc(d.get('apellido2', ''), 80)
+          && d.creador == request.auth.uid
+          && texto(d.creadorNombre, 60);
+      }
+      match /personas/{pid} {
+        allow read: if esMiembro(lid);
+        allow create: if esMiembro(lid) && personaOk(request.resource.data);
+        // Solo su dueño la puede editar, y el dueño no puede cambiarse
+        allow update: if esMiembro(lid) && resource.data.get('creador', '') == request.auth.uid
+          && personaOk(request.resource.data)
+          && request.resource.data.creador == resource.data.creador;
+        // Borrar: su dueño; o cualquiera si es una lista antigua sin dueño (datos de antes de este cambio)
+        allow delete: if esMiembro(lid) && resource.data.get('creador', '') in [request.auth.uid, ''];
+      }
+
+      // Dueño de la lista de regalos a la que pertenece un regalo (estado tras aplicar el lote actual)
+      function duenoDe(listaId, personaId) {
+        return getAfter(/databases/$(database)/documents/listas/$(listaId)/personas/$(personaId)).data.get('creador', '');
+      }
+      function regaloPublicoOk(listaId, d) {
+        return d.keys().hasOnly(['personaId', 'nombre', 'creado', 'duenoId'])
+          && d.keys().hasAll(['personaId', 'nombre', 'duenoId'])
+          && d.personaId is string
+          && texto(d.nombre, 200)
+          && d.duenoId == request.auth.uid
+          && duenoDe(listaId, d.personaId) == request.auth.uid;
+      }
+      function regaloPrivadoOk(listaId, d) {
+        return d.keys().hasOnly(['personaId', 'nombre', 'creado'])
+          && d.keys().hasAll(['personaId', 'nombre'])
+          && d.personaId is string
+          && texto(d.nombre, 200)
+          && duenoDe(listaId, d.personaId) == request.auth.uid;
+      }
+
+      // Regalos VISIBLES para todos los miembros. Solo el dueño de la lista los añade o edita;
+      // cualquier miembro puede borrarlos ("quitarlos"), y entonces desaparecen para todos.
+      match /regalos/{rid} {
+        allow read: if esMiembro(lid);
+        allow create: if esMiembro(lid) && regaloPublicoOk(lid, request.resource.data);
+        allow update: if esMiembro(lid) && resource.data.get('duenoId', '') == request.auth.uid
+          && regaloPublicoOk(lid, request.resource.data)
+          && request.resource.data.personaId == resource.data.personaId;
+        allow delete: if esMiembro(lid);
+      }
+
+      // Copia PRIVADA del dueño: nadie más la puede leer ni tocar. Aquí no desaparece nada
+      // aunque otros "quiten" el regalo, así el dueño ve siempre todos sus regalos.
+      match /privados/{uid}/regalos/{rid} {
+        allow read, delete: if esMiembro(lid) && request.auth.uid == uid;
+        allow create: if esMiembro(lid) && request.auth.uid == uid && regaloPrivadoOk(lid, request.resource.data);
+        allow update: if esMiembro(lid) && request.auth.uid == uid && regaloPrivadoOk(lid, request.resource.data)
+          && request.resource.data.personaId == resource.data.personaId;
+      }
+    }
+  }
+}

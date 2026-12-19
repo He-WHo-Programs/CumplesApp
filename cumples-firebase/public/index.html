@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ff5d8f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+<title>🎁 Mis Regalos</title>
+</head>
+<body>
+<header>
+  <button id="atras" class="cab" hidden aria-label="Volver">←</button>
+  <h1 id="titulo">🎁 Mis Regalos</h1>
+  <span id="estado" title="Los cambios de los demás aparecen al instante"></span>
+  <button id="ayudaBtn" class="cab" title="Cómo funciona la app" aria-label="Cómo funciona la app">❓</button>
+  <button id="salir" class="cab" hidden title="Cerrar sesión">Salir</button>
+</header>
+<div class="globos" aria-hidden="true"><span>🎈</span><span>🎈</span><span>🎈</span></div>
+<main id="app"><p class="cargando">🎈 Cargando…</p></main>
+<footer class="pie">🎂 Hecho para celebrar con los tuyos</footer>
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h3 id="dlgTitulo"></h3>
+    <p id="dlgTexto" class="nota" hidden></p>
+    <div id="dlgCampos"></div>
+    <div class="acciones">
+      <button type="button" class="secundario" id="dlgCancelar">Cancelar</button>
+      <button type="submit" class="primario">Guardar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="ayuda">
+  <div id="ayudaCuerpo"></div>
+  <div class="acciones"><button type="button" class="primario" id="ayudaCerrar">¡Entendido!</button></div>
+</dialog>
+<div id="aviso" role="status"></div>
+<input type="file" id="archivo" accept=".txt,text/plain" hidden>
+<script type="module" src="app.js"></script>
+<script src="arranque.js" defer></script>
+</body>
+</html>
