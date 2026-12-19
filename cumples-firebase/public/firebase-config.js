@@ -1,10 +1,6 @@
-// Import the functions you need from the SDKs you need
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
 
-// Your web app's Firebase configuration
 export const firebaseConfig = {
-  apiKey: "AIzaSyBfq6ksQ08xhM4J0W_q0nN1p4MCbP6VGmo",
+  apiKey: //"AIzaSyBfq6ksQ08xhM4J0W_q0nN1p4MCbP6VGmo",
   authDomain: "aplicacion-de-cumpleanos.firebaseapp.com",
   databaseURL: "https://aplicacion-de-cumpleanos-default-rtdb.europe-west1.firebasedatabase.app",
   projectId: "aplicacion-de-cumpleanos",
