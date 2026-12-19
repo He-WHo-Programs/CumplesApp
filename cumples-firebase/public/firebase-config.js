@@ -1,6 +1,6 @@
 
 export const firebaseConfig = {
-  apiKey: //"AIzaSyBfq6ksQ08xhM4J0W_q0nN1p4MCbP6VGmo",
+  apiKey: ,
   authDomain: "aplicacion-de-cumpleanos.firebaseapp.com",
   databaseURL: "https://aplicacion-de-cumpleanos-default-rtdb.europe-west1.firebasedatabase.app",
   projectId: "aplicacion-de-cumpleanos",
